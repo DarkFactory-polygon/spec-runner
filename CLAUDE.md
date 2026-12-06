@@ -6,20 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Current task list:** `./TODO.md` — read it at the start of every session
 - **Release ritual (4 surfaces + artifact verification):** `docs/release-runbook.md`
-- **Ecosystem roadmap (strategic):** `../prograph-vault/authored/notes/ecosystem-roadmap.md` — R-01…R-16 across Maestro / arbiter / ATP / spec-runner
-- **Latest weekly status:** `../prograph-vault/authored/notes/status/2026-04-10-status.md`
-- **Sibling projects** (reference only): `../maestro/`, `../arbiter/`, `../atp-platform/`, `../proctor/`
+- **Sibling projects** (reference only): `../devtools/`, `../steward/`, `../discovery/`, `../discovery-toolkit/` — the project's repository set is devtools' `release-manifest.toml` (DF-002 D1 in `darkfactory-vault`). The old ecosystem roadmap and weekly status lived in `prograph-vault`, a frozen archive outside the project (DF-020).
 
 spec-runner's role in the ecosystem: the only **working** cross-project link (Maestro→spec-runner). Contract stability (`.executor-state.db` SQLite schema, `--json-result` stdout) is the main ecosystem responsibility — see `docs/state-schema.md`, `schemas/*.json`, and `tests/test_json_result_contract.py`. Any breaking change needs a major version bump.
 
-## `../_cowork_output/` — dev-only
+## Paths outside this repository
 
-Координационный dev-scratch воркспейса; у пользователей и клонов проекта его НЕТ.
-Shipped/runtime-код никогда не читает и не резолвит пути под ним; кросс-репные
-контракты вендорятся пиненой копией внутрь, не ссылкой наружу. Ссылаться на него
-могут только dev-тулинг самого воркспейса и документация. Канонические факты живут
-в репо-владельце (пример: SSOT agents-catalog — `atp-platform/method/agents-catalog.toml`,
-ADR-ECO-003). Полное правило (SSOT): `../prograph-vault/authored/rules/cowork-output.md`.
+Code in this repository never reads or resolves a path outside it (DF-021 D1 in
+`darkfactory-vault`). Cross-repo contracts are vendored as a pinned copy inside, not
+referenced outwards; the pin names the producing repository of the project.
 
 ## Project Overview
 
@@ -354,15 +349,14 @@ Tests use pytest. Test files: `test_adopt_gate.py` (`spec adopt` validate-first 
 
 ## Repo scope & boundaries
 
-- **Этот репо:** `spec-runner` — git-корень `all_ai_orchestrators/spec-runner/`, remote `git@github.com:andrei-shtanakov/spec-runner.git`.
-- **Соседи (READ-ONLY reference):** все остальные подпроекты воркспейса — их код не
-  редактировать. Состав флота — `ai-orchestrators-workspace/workspace-manifest.toml`
-  (SSOT); рукописные списки соседей в CLAUDE.md не ведём — они дрейфуют.
-- **Канон имени репо = имя каталога после обычного `git clone`** (`maestro`, `libretto`).
-- Нужна правка у соседа → **стоп**: запиши handoff в `../prograph-vault/authored/notes/`
-  (кросс-проектное) или `../_cowork_output/` (черновик), не трогай его файлы.
+- **Этот репо:** `spec-runner`, remote `git@github.com:DarkFactory-polygon/spec-runner.git`.
+- **Соседи (READ-ONLY reference):** остальные репозитории проекта — их код не
+  редактировать. Набор репозиториев проекта ведёт devtools (DF-002 D1:
+  `release-manifest.toml`); рукописные списки соседей в CLAUDE.md не ведём — они дрейфуют.
+- **Канон имени репо = имя каталога после обычного `git clone`** (`spec-runner`, `steward`).
+- Нужна правка у соседа → **стоп**: заведи там issue (см. «Incoming requests»
+  ниже), не трогай его файлы.
 - Кросс-репные контракты — **вендорить пиненой копией внутрь**, не ссылаться наружу.
-- Полное правило (SSOT): `../prograph-vault/authored/rules/repo-boundaries.md`.
 
 ## Git workflow (у репо есть remote)
 
@@ -377,8 +371,7 @@ Tests use pytest. Test files: `test_adopt_gate.py` (`spec adopt` validate-first 
   тот же харнесс, что и приёмка — см. ниже) → пушить **драфтом** (CI отвечает deferred) → приёмочное ревью
   `sh ../devtools/review-pr.sh <repo> <pr> --dry-run`, затем без `--dry-run` —
   вердикт публикуется PR-ревью от **ai-prosto**; CI-прогон после снятия драфта —
-  advisory-фолбэк, его красноту/зависание не перегонять (SSOT:
-  `../prograph-vault/authored/rules/git-workflow.md`).
+  advisory-фолбэк, его красноту/зависание не перегонять.
   **Харнесс — claude, не codex** (переведено 2026-09-17 вслед за приёмкой:
   профиль ai-prosto, `~/.config/ai-prosto/harness.env`, ушёл на claude
   2026-09-03 из-за лимитов codex). `local-claude.sh` — обычный
@@ -409,22 +402,19 @@ Tests use pytest. Test files: `test_adopt_gate.py` (`spec adopt` validate-first 
   `git branch -D <ветка>`) и на origin
   `git push origin --delete <ветка>`, если GitHub не удалил сам; затем `git fetch --prune`.
 - Никогда не делать force-push в общие ветки; не трогать другие репо (см. scope выше).
-- Полное правило (SSOT): `../prograph-vault/authored/rules/git-workflow.md`.
 
-## Входящие запросы (inbox)
+## Incoming requests (inbox)
 
-В начале работы проверь входящие: `gh issue list --label inbox --state open`.
-Issue с лейблом `inbox` — запрос от соседнего репо, ещё **не** пункт плана.
-Принять = завести пункт в `TODO.md` с указанным `slug:`; принял под другим
-именем — поправь `slug:` в теле issue.
-Отказать = `gh issue close --reason "not planned"`.
-Нужна работа в соседнем репо — не редактируй его: заведи там issue
-(`slug:` + `from:` + проза). Правило: ADR-ECO-006 — канон в `ecosystem-kb`
-(каталог `prograph-vault/` в корне воркспейса),
-`authored/decisions/2026-07-28-adr-eco-006-cross-repo-issue-inbox.md`.
+At the start of work check the inbox: `gh issue list --label inbox --state open`.
+An issue with the `inbox` label is a request from a neighbouring repo, **not** yet a plan item.
+To accept = create an item in `TODO.md` with the given `slug:`; if you accepted it under a different
+name — fix the `slug:` in the issue body.
+To decline = `gh issue close --reason "not planned"`.
+If work is needed in a neighbouring repo — do not edit it: open an issue there
+(`slug:` + `from:` + prose). The rule: DF-006 in `darkfactory-vault`
+(`decisions/DF-006-cross-repo-issue-inbox.md`).
 
-Исходящее ожидание — вторая половина того же ритуала: «ждём соседа» существует
-**только** как чекбокс `TODO.md` с `@blocked_by:todo://<repo>/<id>` (переходно —
-`<repo>#<номер>`); память сессий, заметки и handoff-доки — лишь зеркало. Находка
-PF-BLOCKER-STALE по этому репо = «ожидание доставлено — действуй или переставь тег».
-Правило (SSOT): `../prograph-vault/authored/rules/cross-repo-waits.md`.
+An outgoing wait is the second half of the same ritual: "waiting for a neighbour" exists
+**only** as a `TODO.md` checkbox with `@blocked_by:todo://<repo>/<id>` (transitionally —
+`<repo>#<number>`); session memory, notes and handoff docs are merely a mirror. A
+PF-BLOCKER-STALE finding for this repo = "the wait has been delivered — act or re-point the tag".
