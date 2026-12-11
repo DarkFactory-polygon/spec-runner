@@ -183,7 +183,7 @@ DAG-зависимости парсятся корректно, но выпол�
     - cli: claude
       args: ["--model", "opus"]
     - cli: codex
-      args: ["--model", "gpt-5"]
+      args: ["--model", "gpt-6.2-sol"]
     - cli: aider
       args: ["--model", "sonnet"]
   ```
