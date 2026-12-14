@@ -23,7 +23,10 @@ Where it looks (`guard_error`): after the RED/verify-first passes and
 before GREEN; after GREEN, before the gates; after the reviewer, before
 the re-run gates — the review call itself withholds the commit of fixes
 that touch the harness; after the `post_review` plugins, before the DONE
-flip; and per `review-pr` fix, before its gates. Every site but GREEN
+flip; and per `review-pr` fix, before its gates. The guard also checks the
+`post_done` plugins after the DONE flip and any merge. In strict mode it
+restores refused edits at this point and leaves the recorded DONE status in place.
+Every site but GREEN
 undoes a refused step (`refuse_and_restore`): a refused edit left in the
 tree would be committed next, or — under ``create_git_branch: false`` —
 read by the next task's baseline as the oracle. GREEN's edit is left for

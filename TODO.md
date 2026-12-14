@@ -1846,7 +1846,7 @@ A/B — дефекты подтверждённого поведения, C — 
       правкой оракула, остаётся подтверждённым и переиспользуется. Откат
       возвращает файл в дереве, но вердикт «красный» был получен на
       испорченном оракуле. Решить вместе с TDD-гейтом, а не здесь.
-- [ ] **harness-guard-post-done-plugins** — плагины точки `post_done` вне харнесс-гарда @owner:github:andrei-shtanakov @id:harness-guard-post-done-plugins @epic:eco.spec-toolchain
+- [x] **harness-guard-post-done-plugins** — плагины точки `post_done` вне харнесс-гарда @owner:github:andrei-shtanakov @id:harness-guard-post-done-plugins @epic:eco.spec-toolchain
       Minor приёмки PR #658, круг 3. `run_plugin_hooks_for("post_done", …)` в
       `post_done_hook` идёт без `snapshot_contents`/`refuse_and_restore`, в
       отличие от соседней точки `post_review`. Плагин запускается после
