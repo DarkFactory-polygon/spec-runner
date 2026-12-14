@@ -468,6 +468,23 @@ def run_plugin_hooks_for(
     return None
 
 
+def _guarded_plugin_hooks(
+    event: str, task: Task, config: ExecutorConfig, *, success: bool
+) -> str | None:
+    from .runner import log_progress
+
+    before = snapshot_contents(config)
+    try:
+        blocked = run_plugin_hooks_for(event, task, config, success=success)
+    finally:
+        harness_error = refuse_and_restore(
+            config, task.id, before, log_progress, actor=f"a {event} plugin"
+        )
+    if blocked and harness_error:
+        return f"{blocked}\n{harness_error}"
+    return blocked or harness_error
+
+
 def _head_sha(config: ExecutorConfig) -> str:
     """Current HEAD, or "" when there is no commit yet."""
     result = subprocess.run(
@@ -2404,20 +2421,7 @@ def post_done_hook(
     # finished — the defect class the gates exist to prevent. A blocked task
     # exports nothing, and whatever a failed exporter left behind stays dirty
     # in the tree rather than being committed as evidence.
-    plugin_harness_before = snapshot_contents(config)
-    plugin_blocked = run_plugin_hooks_for("post_review", task, config, success=True)
-    # Harness tripwire (#64): evidence, yes — the oracle, no. Checked (and
-    # undone) whatever the plugin itself answered: a plugin that blocks for
-    # its own reason must not leave its harness edit behind.
-    from .runner import log_progress
-
-    plugin_harness_error = refuse_and_restore(
-        config, task.id, plugin_harness_before, log_progress, actor="a post_review plugin"
-    )
-    if plugin_harness_error is not None:
-        plugin_blocked = (
-            f"{plugin_blocked}\n{plugin_harness_error}" if plugin_blocked else plugin_harness_error
-        )
+    plugin_blocked = _guarded_plugin_hooks("post_review", task, config, success=True)
     if plugin_blocked is not None:
         # The same resumable shape as the gate refusal above: the candidate
         # commit stands, nothing is merged, the task is not marked done, and —
@@ -2778,7 +2782,7 @@ def post_done_hook(
             )
 
     # Run plugin post_done hooks
-    post_done_blocked = run_plugin_hooks_for("post_done", task, config, success=success)
+    post_done_blocked = _guarded_plugin_hooks("post_done", task, config, success=success)
     if post_done_blocked is not None:
         # Ruling R9: the ONE refusal after the DONE write that does not put the
         # flip back. It fires after the merge and the branch deletion — the

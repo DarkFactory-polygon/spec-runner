@@ -248,3 +248,23 @@ class TestPostReviewPluginEdits:
         assert (project / "pyproject.toml").read_text() == PYPROJECT, (
             "the refused plugin edit was left in the tree for the next task's baseline"
         )
+
+
+@pytest.mark.parametrize("plugin_error", [None, "exporter failed"])
+def test_post_done_plugin_restores_harness_after_done(project, monkeypatch, plugin_error):
+    def plugins(point, task, config, **kwargs):
+        if point == "post_done":
+            _touch_pyproject(project)
+            return plugin_error
+        return None
+
+    monkeypatch.setattr(hooks, "run_plugin_hooks_for", plugins)
+    cfg = _cfg(project, run_review=False)
+    ok, error, *_ = hooks.post_done_hook(_task(), cfg, True)
+
+    assert not ok
+    assert "Harness guard: a post_done plugin" in (error or "")
+    if plugin_error:
+        assert plugin_error in error
+    assert _status(cfg) == "done"
+    assert (project / "pyproject.toml").read_bytes() == PYPROJECT.encode()
