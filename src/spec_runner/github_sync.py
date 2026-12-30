@@ -24,13 +24,21 @@ def _gh_run(args: list[str], capture: bool = True) -> subprocess.CompletedProces
     )
 
 
+class _GhListError(Exception):
+    """`gh issue list` exited non-zero; the message is its stderr."""
+
+
 def _get_existing_issues() -> dict[str, dict]:
-    """Fetch existing [TASK-XXX] issues from GitHub. Returns {task_id: issue_dict}."""
+    """Fetch existing [TASK-XXX] issues from GitHub. Returns {task_id: issue_dict}.
+
+    Raises _GhListError when `gh issue list` fails: an unreadable list must not
+    be taken for an empty one, or every open task would get a duplicate issue.
+    """
     result = _gh_run(
         ["issue", "list", "--state", "all", "--json", "number,title,state,labels", "--limit", "200"]
     )
     if result.returncode != 0:
-        return {}
+        raise _GhListError(result.stderr)
     issues = json.loads(result.stdout)
     mapping: dict[str, dict] = {}
     for issue in issues:
@@ -70,6 +78,9 @@ def cmd_sync_to_gh(args, tasks: list[Task]):
         existing = _get_existing_issues()
     except FileNotFoundError:
         print("Error: 'gh' CLI not found. Install from https://cli.github.com/")
+        return
+    except _GhListError as exc:
+        print(f"Error: gh issue list failed: {exc}")
         return
 
     created, updated, closed = 0, 0, 0

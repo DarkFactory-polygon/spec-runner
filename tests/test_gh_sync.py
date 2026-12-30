@@ -177,6 +177,44 @@ class TestSyncToGh:
         captured = capsys.readouterr()
         assert "gh" in captured.out.lower() or "gh" in captured.err.lower()
 
+    @staticmethod
+    def _list_fails(cmd, **kwargs):
+        """Fake gh: `issue list` exits 1, every other call succeeds."""
+        if cmd[1:3] == ["issue", "list"]:
+            return MagicMock(returncode=1, stdout="", stderr="HTTP 502: Bad Gateway")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_list_failure_makes_no_other_gh_call(self, mock_run, tmp_path, capsys):
+        """DFY-74: a failed `gh issue list` is not an empty list; nothing is created."""
+        tasks = parse_tasks(_write_tasks(tmp_path))
+        mock_run.side_effect = self._list_fails
+
+        from spec_runner.github_sync import cmd_sync_to_gh
+
+        cmd_sync_to_gh(_make_args(), tasks)
+
+        assert mock_run.call_count == 1
+        out = capsys.readouterr().out
+        assert "Error: gh issue list failed: HTTP 502: Bad Gateway" in out
+        assert "Done:" not in out
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_list_failure_dry_run_prints_no_summary(self, mock_run, tmp_path, capsys):
+        """DFY-74: with --dry-run a failed list prints the error, no `Would:` summary."""
+        tasks = parse_tasks(_write_tasks(tmp_path))
+        mock_run.side_effect = self._list_fails
+
+        from spec_runner.github_sync import cmd_sync_to_gh
+
+        cmd_sync_to_gh(_make_args(dry_run=True), tasks)
+
+        assert mock_run.call_count == 1
+        out = capsys.readouterr().out
+        assert "Error: gh issue list failed: HTTP 502: Bad Gateway" in out
+        assert "Would:" not in out
+        assert "Done:" not in out
+
 
 # ---------------------------------------------------------------------------
 # sync-from-gh

@@ -58,6 +58,7 @@ is a **breaking change** and requires a major version bump plus an entry here.
 
 ### Fixed
 
+- **`task sync-to-gh` when `gh issue list` fails** (DFY-74): it now prints `Error: gh issue list failed: <stderr>` and makes no other `gh` call, instead of taking the failure for an empty list and creating a duplicate issue for every open task.
 - **`task check` with a wrong item index** (DFY-73): a non-integer index now prints `❌ Invalid index. Available: 0-N` instead of a traceback, and a task without checklist items prints `❌ <TASK-ID> has no checklist` instead of `Available: 0--1`; `tasks.md` is left unchanged.
 
 ## [5.0.0] - 2026-10-05
