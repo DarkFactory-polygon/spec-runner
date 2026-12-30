@@ -1,0 +1,56 @@
+# OneDev port of .github/workflows/ci.yml and changelog-links.yml.
+# Job name stays `test`: the merge gate requires a check with exactly this name.
+#
+# One Python version (3.12) instead of three. Not ported, still GitHub-only:
+# review-kit-integrity, criteria-probe.yml, exunit-contract.yml (needs Elixir),
+# release-tag-guard.yml, review-kit-drift.yml and publish.yml.
+version: 53
+jobs:
+- name: test
+  steps:
+  - !CheckoutStep
+    name: checkout
+    cloneCredential: !DefaultCredential {}
+    withLfs: false
+    withSubmodules: false
+    condition: SUCCESSFUL
+  - !CommandStep
+    name: pytest, ruff, mypy, changelog links
+    runInContainer: true
+    image: ghcr.io/astral-sh/uv:trixie-slim
+    interpreter: !PosixInterpreter
+      shell: sh
+      commands: |
+        set -e
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends \
+          git jq procps ca-certificates >/dev/null
+        # Not as root, as on GitHub.
+        useradd --create-home ci
+        cp -a . /home/ci/repo
+        chown -R ci: /home/ci/repo
+        cd /home/ci/repo
+        cat > /tmp/checks.sh <<'EOF'
+        set -e
+        uv python install 3.12
+        export UV_PYTHON=3.12
+        uv sync --frozen
+        uv run --frozen ruff check .
+        uv run --frozen ruff format --check .
+        uv run --frozen mypy src
+        uv run --frozen python scripts/check_changelog_links.py
+        uv run --frozen pytest tests/ -q -m "not slow"
+        EOF
+        setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci sh /tmp/checks.sh
+    useTTY: false
+    runAs: '0:0'
+    condition: SUCCESSFUL
+  triggers:
+  - !BranchUpdateTrigger
+    branches: master
+    userMatch: anyone
+  - !PullRequestUpdateTrigger {}
+  retryCondition: never
+  maxRetries: 3
+  retryDelay: 30
+  timeout: 1800
