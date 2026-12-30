@@ -276,7 +276,14 @@ def cmd_check(args, tasks: list[Task], tasks_file: Path = TASKS_FILE):
         print(f"❌ Task {args.task_id} not found")
         return
 
-    item_index = int(args.item_index)
+    if not task.checklist:
+        print(f"❌ {task.id} has no checklist")
+        return
+
+    try:
+        item_index = int(args.item_index)
+    except (TypeError, ValueError):
+        item_index = -1
     if item_index < 0 or item_index >= len(task.checklist):
         print(f"❌ Invalid index. Available: 0-{len(task.checklist) - 1}")
         return

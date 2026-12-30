@@ -56,6 +56,10 @@ is a **breaking change** and requires a major version bump plus an entry here.
   three. The lifetime count in `status`, the audit log and WIP trailers is
   unchanged.
 
+### Fixed
+
+- **`task check` with a wrong item index** (DFY-73): a non-integer index now prints `❌ Invalid index. Available: 0-N` instead of a traceback, and a task without checklist items prints `❌ <TASK-ID> has no checklist` instead of `Available: 0--1`; `tasks.md` is left unchanged.
+
 ## [5.0.0] - 2026-10-05
 
 Major by rule, not by breakage of `--json-result`: the state DB gains four
