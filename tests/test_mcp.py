@@ -260,6 +260,49 @@ class TestMCPLogs:
         result = _handle_logs(config, task_id="TASK-999")
         assert "No logs" in result
 
+    def test_logs_ignores_other_task_with_same_prefix(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-20260101-120000.log").write_text("task one\n")
+        (log_dir / "TASK-0011-20260102-120000.log").write_text("task eleven\n")
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "task one"
+
+    def test_logs_picks_newest_stamp_not_text_order(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-review-20261229-100000.log").write_text("old review\n")
+        (log_dir / "TASK-001-implementation-20261230-120000.log").write_text("new impl\n")
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "new impl"
+
+    def test_logs_accepts_lower_case_task_id(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-20260101-120000.log").write_text("line 1\nline 2\n")
+        result = _handle_logs(config, task_id="task-001", lines=1)
+        assert result == "line 2"
+
+    def test_logs_ignores_directory_named_like_log(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-review-20261229-100000.log").write_text("old review\n")
+        (log_dir / "TASK-001-implementation-20261230-120000.log").mkdir()
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "old review"
+
 
 class TestMCPStop:
     """Tests for spec_runner_stop tool."""
