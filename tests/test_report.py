@@ -62,6 +62,16 @@ Design for [REQ-001].
 Design for [REQ-002].
 """
 
+H4_DESIGN_MD = """\
+### DESIGN-001: a
+
+[REQ-001]
+
+#### DESIGN-002: b
+
+[REQ-002] [REQ-999]
+"""
+
 
 class TestBuildReport:
     def test_query_does_not_create_absent_state_db(self, tmp_path: Path):
@@ -237,6 +247,23 @@ class TestGapWarnings:
         report = build_report(config)
 
         # DESIGN-002 is defined in design.md but no task traces to it
+        assert "DESIGN-002" in report.unreferenced_designs
+        assert "DESIGN-001" not in report.unreferenced_designs
+
+    def test_h4_design_maps_to_its_own_requirement(self, tmp_path: Path):
+        """DFY-81: a `####` design heading starts a new design."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, H4_DESIGN_MD)
+        report = build_report(config)
+
+        req2 = [r for r in report.rows if r.requirement == "REQ-002"][0]
+        assert "DESIGN-002" in req2.designs
+        assert "DESIGN-001" not in req2.designs
+
+    def test_h4_design_listed_as_unreferenced(self, tmp_path: Path):
+        """DFY-81: a `####` design no task traces to is unreferenced."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, H4_DESIGN_MD)
+        report = build_report(config)
+
         assert "DESIGN-002" in report.unreferenced_designs
         assert "DESIGN-001" not in report.unreferenced_designs
 

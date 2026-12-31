@@ -63,7 +63,7 @@ def _extract_design_to_req_map(design_text: str) -> dict[str, list[str]]:
     mapping: dict[str, list[str]] = {}
     current_design: str | None = None
     for line in design_text.splitlines():
-        dm = re.match(r"^###\s+(DESIGN-\d+)", line)
+        dm = re.match(r"^####?\s+(DESIGN-\d+)", line)
         if dm:
             current_design = dm.group(1)
             mapping[current_design] = []

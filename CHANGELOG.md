@@ -58,6 +58,7 @@ is a **breaking change** and requires a major version bump plus an entry here.
 
 ### Fixed
 
+- **`audit` and `report` with `#### DESIGN-NNN` headings** (DFY-81): a `####` design heading now starts a new design, as `###` does, so the `[REQ-NNN]` references below it belong to that design instead of the previous one; `report` lists such a design among the unreferenced ones, and `audit` reports its missing requirements under its own id.
 - **`task sync-to-gh` reports failed gh calls** (DFY-80): when `gh issue create`, `edit`, `close` or `reopen` fails, it prints `Error: gh issue <verb> failed for <TASK-ID>: <stderr>`, goes on with the next task, does not count that task as created, updated or closed, and adds `, failed=N` to the summary; a failed `edit` is not followed by `reopen`.
 - **MCP `spec_runner_logs` returns the task's latest log** (DFY-79): only `<TASK-ID>-….log` files count, with the id in upper case, so `TASK-001` no longer gets a `TASK-0011` log and `task-001` is accepted; the newest log is chosen by the same stamp rule as `spec-runner logs` instead of text order.
 - **`task list --status review`** (DFY-78): `spec-runner task list` and the deprecated `spec-task list` now accept `--status review` / `-s review` and list only the tasks in review; both take the allowed values from `STATUS_EMOJI`, so an unknown value is still refused.

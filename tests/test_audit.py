@@ -197,6 +197,24 @@ Covers [REQ-001] and [REQ-404].
         assert "REQ-404" in dead[0].message
         assert dead[0].severity == "warning"
 
+    def test_h4_design_owns_its_refs(self, tmp_path):
+        """DFY-81: a `####` design heading starts a new design."""
+        design = """\
+### DESIGN-001: a
+
+[REQ-001]
+
+#### DESIGN-002: b
+
+[REQ-002] [REQ-999]
+"""
+        config = _write_specs(tmp_path, TASKS_ALL_CLEAN, REQS_CLEAN, design)
+        report = audit_all(config)
+
+        dead = [f for f in report.findings if f.category == CAT_DEAD_DESIGN]
+        assert [f.subject for f in dead] == ["DESIGN-002"]
+        assert "REQ-999" in dead[0].message
+
 
 # --- Missing-file tolerance -----------------------------------------
 
