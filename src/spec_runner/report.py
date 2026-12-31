@@ -154,8 +154,13 @@ def build_report(
             else:
                 statuses = set()
                 for t in task_list:
-                    ts = state.get_task_state(t.id)
-                    if ts and ts.status == "success":
+                    # state.get_task_state() would invent a "pending" entry for
+                    # an unknown task; .get() tells "no state" from "pending".
+                    ts = state.tasks.get(t.id)
+                    if ts is None and t.status == "done":
+                        # Done outside the executor: no cost/duration/review.
+                        statuses.add("done")
+                    elif ts and ts.status == "success":
                         statuses.add("done")
                         row.cost_usd += state.task_cost(t.id)
                         row.duration_seconds += sum(a.duration_seconds for a in ts.attempts)

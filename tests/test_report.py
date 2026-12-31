@@ -124,6 +124,52 @@ class TestBuildReport:
         assert req1.cost_usd == 0.10
         assert req1.review == "passed"
 
+    def test_done_task_without_state_counts_as_done(self, tmp_path: Path):
+        """DFY-75: DONE in tasks.md and no executor state -> done, no metrics."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status == "done"
+        assert req1.cost_usd == 0.0
+        assert req1.duration_seconds == 0.0
+        assert req1.review == ""
+
+    def test_status_filter_done_includes_done_outside_executor(self, tmp_path: Path):
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+
+        report = build_report(config, status_filter="done")
+        assert [r.requirement for r in report.rows] == ["REQ-001"]
+
+    def test_done_outside_executor_with_todo_task_is_not_done(self, tmp_path: Path):
+        tasks_md = """\
+### TASK-001: Login endpoint
+🔴 P0 | ✅ DONE
+
+**Traces to:** [REQ-001]
+
+### TASK-002: Login form
+🟠 P1 | ⬜ TODO
+
+**Traces to:** [REQ-001]
+"""
+        config = _setup_project(tmp_path, tasks_md, REQUIREMENTS_MD)
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status != "done"
+        assert req1.status == "todo"
+
+    def test_failed_state_wins_over_done_in_tasks_md(self, tmp_path: Path):
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+        with ExecutorState(config) as state:
+            state.record_attempt("TASK-001", False, 5.0, error="boom")
+            state.mark_failed("TASK-001")
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status == "failed"
+
     def test_empty_project(self, tmp_path: Path):
         config = _setup_project(tmp_path, "# No tasks\n")
         report = build_report(config)
