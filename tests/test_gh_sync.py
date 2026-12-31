@@ -216,6 +216,89 @@ class TestSyncToGh:
         assert "Done:" not in out
 
 
+class TestSyncToGhMutationFailures:
+    """DFY-80: a failed create/edit/close/reopen is reported, not counted as done."""
+
+    @staticmethod
+    def _fake_gh(existing: list[dict], fail_verb: str, fail_target: str):
+        """Fake gh: `issue list` returns `existing`; `issue <fail_verb>` exits 1
+        when `fail_target` (issue number or title prefix) is among its args."""
+
+        def run(cmd, **kwargs):
+            verb = cmd[2]
+            if verb == "list":
+                return MagicMock(returncode=0, stdout=json.dumps(existing), stderr="")
+            if verb == fail_verb and any(str(a).startswith(fail_target) for a in cmd[3:]):
+                return MagicMock(returncode=1, stdout="", stderr="  HTTP 422: Bad\n")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        return run
+
+    @staticmethod
+    def _verbs(mock_run) -> list[str]:
+        return [c.args[0][2] for c in mock_run.call_args_list]
+
+    def _run(self, tmp_path, mock_run, side_effect):
+        tasks = parse_tasks(_write_tasks(tmp_path))
+        mock_run.side_effect = side_effect
+
+        from spec_runner.github_sync import cmd_sync_to_gh
+
+        cmd_sync_to_gh(_make_args(), tasks)
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_create_failure_reported_and_counted(self, mock_run, tmp_path, capsys):
+        self._run(tmp_path, mock_run, self._fake_gh([], "create", "[TASK-002]"))
+
+        out = capsys.readouterr().out
+        assert "Error: gh issue create failed for TASK-002: HTTP 422: Bad\n" in out
+        assert "TASK-003" not in out
+        assert "Done: created=1, updated=0, closed=0, failed=1\n" in out
+        assert self._verbs(mock_run).count("create") == 2
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_edit_failure_skips_reopen(self, mock_run, tmp_path, capsys):
+        existing = [{"number": 5, "title": "[TASK-002] Add authentication", "state": "CLOSED"}]
+        self._run(tmp_path, mock_run, self._fake_gh(existing, "edit", "5"))
+
+        out = capsys.readouterr().out
+        assert "Error: gh issue edit failed for TASK-002: HTTP 422: Bad\n" in out
+        assert "reopen" not in self._verbs(mock_run)
+        assert "Done: created=1, updated=0, closed=0, failed=1\n" in out
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_reopen_failure_reported_and_counted(self, mock_run, tmp_path, capsys):
+        existing = [{"number": 5, "title": "[TASK-002] Add authentication", "state": "CLOSED"}]
+        self._run(tmp_path, mock_run, self._fake_gh(existing, "reopen", "5"))
+
+        out = capsys.readouterr().out
+        assert "Error: gh issue reopen failed for TASK-002: HTTP 422: Bad\n" in out
+        assert self._verbs(mock_run).count("edit") == 1
+        assert "Done: created=1, updated=0, closed=0, failed=1\n" in out
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_close_failure_reported_and_counted(self, mock_run, tmp_path, capsys):
+        existing = [{"number": 1, "title": "[TASK-001] Set up project", "state": "OPEN"}]
+        self._run(tmp_path, mock_run, self._fake_gh(existing, "close", "1"))
+
+        out = capsys.readouterr().out
+        assert "Error: gh issue close failed for TASK-001: HTTP 422: Bad\n" in out
+        assert "Done: created=2, updated=0, closed=0, failed=1\n" in out
+
+    @patch("spec_runner.github_sync.subprocess.run")
+    def test_no_failures_prints_no_failed_count(self, mock_run, tmp_path, capsys):
+        existing = [
+            {"number": 1, "title": "[TASK-001] Set up project", "state": "OPEN"},
+            {"number": 5, "title": "[TASK-002] Add authentication", "state": "CLOSED"},
+        ]
+        self._run(tmp_path, mock_run, self._fake_gh(existing, "none", "-"))
+
+        out = capsys.readouterr().out
+        assert "Error" not in out
+        assert "failed=" not in out
+        assert "Done: created=1, updated=1, closed=1\n" in out
+
+
 # ---------------------------------------------------------------------------
 # sync-from-gh
 # ---------------------------------------------------------------------------
