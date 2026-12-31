@@ -123,8 +123,8 @@ def _handle_costs(config: ExecutorConfig, sort: str = "id") -> str:
         for t in tasks:
             ts = state.tasks.get(t.id)
             cost = state.task_cost(t.id)
-            inp = sum(a.input_tokens for a in ts.attempts if a.input_tokens) if ts else 0
-            out = sum(a.output_tokens for a in ts.attempts if a.output_tokens) if ts else 0
+            # Attempts plus recorded agent calls, the same sources as the cost.
+            inp, out = state.task_tokens(t.id)
             rows.append(
                 {
                     "task_id": t.id,
