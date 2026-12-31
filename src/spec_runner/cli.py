@@ -74,6 +74,7 @@ from .state import (
 )
 from .sync_cmd import cmd_sync
 from .task import (
+    STATUS_EMOJI,
     Task,
     diff_task_statuses,
     format_task_status_diff,
@@ -2948,7 +2949,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     t_list = task_sub.add_parser("list", aliases=["ls"], parents=[task_common], help="List tasks")
-    t_list.add_argument("--status", "-s", choices=["todo", "in_progress", "done", "blocked"])
+    t_list.add_argument("--status", "-s", choices=list(STATUS_EMOJI))
     t_list.add_argument("--priority", "-p", choices=["p0", "p1", "p2", "p3"])
     t_list.add_argument("--milestone", "-m", help="Filter by milestone")
 
