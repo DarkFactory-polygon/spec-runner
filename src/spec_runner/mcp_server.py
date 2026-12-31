@@ -123,8 +123,8 @@ def _handle_costs(config: ExecutorConfig, sort: str = "id") -> str:
         for t in tasks:
             ts = state.tasks.get(t.id)
             cost = state.task_cost(t.id)
-            inp = sum(a.input_tokens for a in ts.attempts if a.input_tokens) if ts else 0
-            out = sum(a.output_tokens for a in ts.attempts if a.output_tokens) if ts else 0
+            # Attempts plus recorded agent calls, the same sources as the cost.
+            inp, out = state.task_tokens(t.id)
             rows.append(
                 {
                     "task_id": t.id,
@@ -162,11 +162,17 @@ def _handle_logs(config: ExecutorConfig, task_id: str, lines: int = 50) -> str:
     log_dir = config.logs_dir
     if not log_dir.exists():
         return f"No logs directory at {log_dir}"
-    # Find log files matching task_id
-    matching = sorted(log_dir.glob(f"{task_id}*"), reverse=True)
+    from .cli_info import _log_sort_key
+
+    # Only `<TASK-ID>-….log`: a bare `{task_id}*` also matched `TASK-0011`.
+    # Directories named `….log` also match the glob; only files count.
+    matching = sorted(
+        (p for p in log_dir.glob(f"{task_id.upper()}-*.log") if p.is_file()),
+        key=_log_sort_key,
+    )
     if not matching:
         return f"No logs found for {task_id}"
-    log_file = matching[0]
+    log_file = matching[-1]
     all_lines = log_file.read_text().splitlines()
     return "\n".join(all_lines[-lines:])
 

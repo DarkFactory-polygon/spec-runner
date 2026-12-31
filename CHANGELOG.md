@@ -56,6 +56,19 @@ is a **breaking change** and requires a major version bump plus an entry here.
   three. The lifetime count in `status`, the audit log and WIP trailers is
   unchanged.
 
+### Fixed
+
+- **MCP `spec_runner_costs` counts the tokens of recorded agent calls** (DFY-82): `input_tokens` and `output_tokens` of each task come from attempts plus recorded agent calls (such as a review), as in `spec-runner costs --json`, so the rows add up to the `summary` totals and `sort="tokens"` uses these numbers.
+- **`audit` and `report` with `#### DESIGN-NNN` headings** (DFY-81): a `####` design heading now starts a new design, as `###` does, so the `[REQ-NNN]` references below it belong to that design instead of the previous one; `report` lists such a design among the unreferenced ones, and `audit` reports its missing requirements under its own id.
+- **`task sync-to-gh` reports failed gh calls** (DFY-80): when `gh issue create`, `edit`, `close` or `reopen` fails, it prints `Error: gh issue <verb> failed for <TASK-ID>: <stderr>`, goes on with the next task, does not count that task as created, updated or closed, and adds `, failed=N` to the summary; a failed `edit` is not followed by `reopen`.
+- **MCP `spec_runner_logs` returns the task's latest log** (DFY-79): only `<TASK-ID>-….log` files count, with the id in upper case, so `TASK-001` no longer gets a `TASK-0011` log and `task-001` is accepted; the newest log is chosen by the same stamp rule as `spec-runner logs` instead of text order.
+- **`task list --status review`** (DFY-78): `spec-runner task list` and the deprecated `spec-task list` now accept `--status review` / `-s review` and list only the tasks in review; both take the allowed values from `STATUS_EMOJI`, so an unknown value is still refused.
+- **`task stats` total estimate** (DFY-77): days and hours are now added separately and decimals are kept (`3h`, `1.5d`, `2-3d` give `~3.5d + 3h` instead of `~6d`); a unit whose sum is zero is left out, and with no estimates the line shows `~0d`.
+- **`logs` shows the latest log** (DFY-76): `spec-runner logs <TASK-ID>` now picks the log with the newest `YYYYMMDD-HHMMSS` stamp at the end of its name, with or without a call name, instead of the last name in text order, which let an older `review` log win over a newer `implementation` one; a name without a stamp counts as older than any stamped one.
+- **`task sync-to-gh` when `gh issue list` fails** (DFY-74): it now prints `Error: gh issue list failed: <stderr>` and makes no other `gh` call, instead of taking the failure for an empty list and creating a duplicate issue for every open task.
+- **`report` for a task done outside the executor** (DFY-75): a task that is `DONE` in `tasks.md` and has no executor state now counts as done in its requirement's status (and for `--status done`), as `status` shows it, instead of `todo`; cost, duration and review stay empty.
+- **`task check` with a wrong item index** (DFY-73): a non-integer index now prints `❌ Invalid index. Available: 0-N` instead of a traceback, and a task without checklist items prints `❌ <TASK-ID> has no checklist` instead of `Available: 0--1`; `tasks.md` is left unchanged.
+
 ## [5.0.0] - 2026-10-05
 
 Major by rule, not by breakage of `--json-result`: the state DB gains four

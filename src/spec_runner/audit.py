@@ -88,12 +88,12 @@ def _design_to_req_refs(design_text: str) -> dict[str, set[str]]:
     """Parse design.md and return `{DESIGN-XXX: {REQ-YYY, ...}}`.
 
     Each DESIGN section owns the `[REQ-YYY]` tokens that appear in its
-    body until the next `### DESIGN-ZZZ` heading.
+    body until the next `### DESIGN-ZZZ` / `#### DESIGN-ZZZ` heading.
     """
     mapping: dict[str, set[str]] = {}
     current: str | None = None
     for line in design_text.splitlines():
-        heading = re.match(r"^###\s+(DESIGN-\d+)", line)
+        heading = re.match(r"^####?\s+(DESIGN-\d+)", line)
         if heading:
             current = heading.group(1)
             mapping.setdefault(current, set())

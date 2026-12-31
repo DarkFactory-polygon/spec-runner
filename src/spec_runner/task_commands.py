@@ -27,6 +27,7 @@ import shlex
 import sqlite3
 import sys
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -276,7 +277,14 @@ def cmd_check(args, tasks: list[Task], tasks_file: Path = TASKS_FILE):
         print(f"❌ Task {args.task_id} not found")
         return
 
-    item_index = int(args.item_index)
+    if not task.checklist:
+        print(f"❌ {task.id} has no checklist")
+        return
+
+    try:
+        item_index = int(args.item_index)
+    except (TypeError, ValueError):
+        item_index = -1
     if item_index < 0 or item_index >= len(task.checklist):
         print(f"❌ Invalid index. Available: 0-{len(task.checklist) - 1}")
         return
@@ -291,6 +299,25 @@ def cmd_check(args, tasks: list[Task], tasks_file: Path = TASKS_FILE):
         print("❌ Failed to update checklist")
 
 
+# Lower bound and unit of an estimate: `1.5d`, `3h`, `2-3d`, `2–3d`.
+_ESTIMATE_LOWER = re.compile(r"(\d+(?:\.\d+)?)(?:[-–]\d+(?:\.\d+)?)?([dh])")
+
+
+def _format_amount(value: Decimal) -> str:
+    """`5` for a whole number, `3.5` otherwise; never `5.0` or `1E+1`."""
+    return format(value.normalize(), "f")
+
+
+def _format_estimate(days: Decimal, hours: Decimal) -> str:
+    """`3.5d + 3h`; a unit whose sum is zero is left out; `0d` when both are."""
+    parts = []
+    if days:
+        parts.append(f"{_format_amount(days)}d")
+    if hours:
+        parts.append(f"{_format_amount(hours)}h")
+    return " + ".join(parts) or "0d"
+
+
 def cmd_stats(args, tasks: list[Task]):
     """Task statistics"""
     tasks = resolve_dependencies(tasks)
@@ -298,7 +325,8 @@ def cmd_stats(args, tasks: list[Task]):
     by_status: dict[str, int] = {}
     by_priority: dict[str, int] = {}
     by_milestone: dict[str, int] = {}
-    total_estimate = 0
+    total_days = Decimal(0)
+    total_hours = Decimal(0)
 
     for task in tasks:
         by_status[task.status] = by_status.get(task.status, 0) + 1
@@ -307,9 +335,13 @@ def cmd_stats(args, tasks: list[Task]):
 
         # Parse estimate
         if task.estimate:
-            match = re.match(r"(\d+)", task.estimate)
+            match = _ESTIMATE_LOWER.match(task.estimate)
             if match:
-                total_estimate += int(match.group(1))
+                value = Decimal(match.group(1))
+                if match.group(2) == "h":
+                    total_hours += value
+                else:
+                    total_days += value
 
     print("\n📊 Task Statistics")
     print("=" * 40)
@@ -339,7 +371,7 @@ def cmd_stats(args, tasks: list[Task]):
     done_count = by_status.get("done", 0)
     progress = done_count * 100 // len(tasks) if tasks else 0
     print(f"\n📈 Overall progress: {done_count}/{len(tasks)} ({progress}%)")
-    print(f"⏱️  Total estimate: ~{total_estimate}d")
+    print(f"⏱️  Total estimate: ~{_format_estimate(total_days, total_hours)}")
 
 
 def cmd_next(args, tasks: list[Task]):
@@ -435,7 +467,7 @@ def main():
 
     # list
     list_parser = subparsers.add_parser("list", aliases=["ls"], parents=[common], help="List tasks")
-    list_parser.add_argument("--status", "-s", choices=["todo", "in_progress", "done", "blocked"])
+    list_parser.add_argument("--status", "-s", choices=list(STATUS_EMOJI))
     list_parser.add_argument("--priority", "-p", choices=["p0", "p1", "p2", "p3"])
     list_parser.add_argument("--milestone", "-m", help="Filter by milestone")
 

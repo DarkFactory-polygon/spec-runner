@@ -229,6 +229,81 @@ class TestMCPCosts:
         result = json.loads(_handle_costs(config, sort="cost"))
         assert result["tasks"][0]["task_id"] == "TASK-002"  # Most expensive first
 
+    def test_tokens_of_agent_call_without_attempts(self, tmp_path: Path) -> None:
+        """DFY-82: a task whose only spending is a recorded agent call."""
+        from spec_runner.mcp_server import _handle_costs
+
+        config = _make_config(tmp_path)
+        _write_tasks(config.tasks_file, [("TASK-001", "Login", "p0", "todo")])
+        with ExecutorState(config) as state:
+            state.record_agent_call(
+                "TASK-001", "review", input_tokens=700, output_tokens=90, cost_usd=0.10
+            )
+
+        result = json.loads(_handle_costs(config))
+
+        row = result["tasks"][0]
+        assert row["cost"] == 0.1
+        assert row["input_tokens"] == 700
+        assert row["output_tokens"] == 90
+        assert result["summary"]["total_input_tokens"] == 700
+        assert result["summary"]["total_output_tokens"] == 90
+
+    def test_tokens_sum_attempts_and_agent_calls(self, tmp_path: Path) -> None:
+        """DFY-82: attempts and agent calls of one task add up."""
+        from spec_runner.mcp_server import _handle_costs
+
+        config = _make_config(tmp_path)
+        _write_tasks(config.tasks_file, [("TASK-001", "Login", "p0", "done")])
+        _seed_state(config, {"TASK-001": [(True, 0.40, 1000, 200)]})
+        with ExecutorState(config) as state:
+            state.record_agent_call(
+                "TASK-001", "review", input_tokens=300, output_tokens=50, cost_usd=0.05
+            )
+
+        result = json.loads(_handle_costs(config))
+
+        row = result["tasks"][0]
+        assert row["input_tokens"] == 1300
+        assert row["output_tokens"] == 250
+        assert set(row) == {
+            "task_id",
+            "name",
+            "status",
+            "cost",
+            "attempts",
+            "input_tokens",
+            "output_tokens",
+        }
+
+    def test_sort_by_tokens_counts_agent_calls(self, tmp_path: Path) -> None:
+        """DFY-82: an agent call can put a task ahead in the tokens order."""
+        from spec_runner.mcp_server import _handle_costs
+
+        config = _make_config(tmp_path)
+        _write_tasks(
+            config.tasks_file,
+            [
+                ("TASK-001", "Login", "p0", "done"),
+                ("TASK-002", "Signup", "p1", "done"),
+            ],
+        )
+        _seed_state(
+            config,
+            {
+                "TASK-001": [(True, 0.20, 5000, 1000)],
+                "TASK-002": [(True, 0.10, 1000, 100)],
+            },
+        )
+        with ExecutorState(config) as state:
+            state.record_agent_call(
+                "TASK-002", "review", input_tokens=9000, output_tokens=1000, cost_usd=0.05
+            )
+
+        result = json.loads(_handle_costs(config, sort="tokens"))
+
+        assert [r["task_id"] for r in result["tasks"]] == ["TASK-002", "TASK-001"]
+
 
 class TestMCPLogs:
     """Tests for spec_runner_logs handler."""
@@ -259,6 +334,49 @@ class TestMCPLogs:
         config.logs_dir.mkdir(parents=True, exist_ok=True)
         result = _handle_logs(config, task_id="TASK-999")
         assert "No logs" in result
+
+    def test_logs_ignores_other_task_with_same_prefix(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-20260101-120000.log").write_text("task one\n")
+        (log_dir / "TASK-0011-20260102-120000.log").write_text("task eleven\n")
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "task one"
+
+    def test_logs_picks_newest_stamp_not_text_order(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-review-20261229-100000.log").write_text("old review\n")
+        (log_dir / "TASK-001-implementation-20261230-120000.log").write_text("new impl\n")
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "new impl"
+
+    def test_logs_accepts_lower_case_task_id(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-20260101-120000.log").write_text("line 1\nline 2\n")
+        result = _handle_logs(config, task_id="task-001", lines=1)
+        assert result == "line 2"
+
+    def test_logs_ignores_directory_named_like_log(self, tmp_path: Path) -> None:
+        from spec_runner.mcp_server import _handle_logs
+
+        config = _make_config(tmp_path)
+        log_dir = config.logs_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "TASK-001-review-20261229-100000.log").write_text("old review\n")
+        (log_dir / "TASK-001-implementation-20261230-120000.log").mkdir()
+        result = _handle_logs(config, task_id="TASK-001")
+        assert result == "old review"
 
 
 class TestMCPStop:

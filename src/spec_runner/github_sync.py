@@ -24,13 +24,21 @@ def _gh_run(args: list[str], capture: bool = True) -> subprocess.CompletedProces
     )
 
 
+class _GhListError(Exception):
+    """`gh issue list` exited non-zero; the message is its stderr."""
+
+
 def _get_existing_issues() -> dict[str, dict]:
-    """Fetch existing [TASK-XXX] issues from GitHub. Returns {task_id: issue_dict}."""
+    """Fetch existing [TASK-XXX] issues from GitHub. Returns {task_id: issue_dict}.
+
+    Raises _GhListError when `gh issue list` fails: an unreadable list must not
+    be taken for an empty one, or every open task would get a duplicate issue.
+    """
     result = _gh_run(
         ["issue", "list", "--state", "all", "--json", "number,title,state,labels", "--limit", "200"]
     )
     if result.returncode != 0:
-        return {}
+        raise _GhListError(result.stderr)
     issues = json.loads(result.stdout)
     mapping: dict[str, dict] = {}
     for issue in issues:
@@ -71,8 +79,11 @@ def cmd_sync_to_gh(args, tasks: list[Task]):
     except FileNotFoundError:
         print("Error: 'gh' CLI not found. Install from https://cli.github.com/")
         return
+    except _GhListError as exc:
+        print(f"Error: gh issue list failed: {exc}")
+        return
 
-    created, updated, closed = 0, 0, 0
+    created, updated, closed, failed = 0, 0, 0, 0
 
     for task in tasks:
         issue = existing.get(task.id)
@@ -81,37 +92,47 @@ def cmd_sync_to_gh(args, tasks: list[Task]):
 
         if task.status == "done":
             if issue and issue["state"] == "OPEN":
-                if not dry_run:
-                    _gh_run(["issue", "close", str(issue["number"])])
-                closed += 1
+                if dry_run or _gh_mutate("close", [str(issue["number"])], task.id):
+                    closed += 1
+                else:
+                    failed += 1
             continue
 
         if issue:
-            if not dry_run:
-                _gh_run(["issue", "edit", str(issue["number"]), "--add-label", label_str])
-                if issue["state"] == "CLOSED":
-                    _gh_run(["issue", "reopen", str(issue["number"])])
-            updated += 1
+            number = str(issue["number"])
+            # `and` short-circuits: a failed edit means no reopen is tried.
+            ok = dry_run or (
+                _gh_mutate("edit", [number, "--add-label", label_str], task.id)
+                and (issue["state"] != "CLOSED" or _gh_mutate("reopen", [number], task.id))
+            )
+            if ok:
+                updated += 1
+            else:
+                failed += 1
         else:
             title = f"[{task.id}] {task.name}"
             body = _task_body(task)
-            if not dry_run:
-                _gh_run(
-                    [
-                        "issue",
-                        "create",
-                        "--title",
-                        title,
-                        "--body",
-                        body,
-                        "--label",
-                        label_str,
-                    ]
-                )
-            created += 1
+            create_args = ["--title", title, "--body", body, "--label", label_str]
+            if dry_run or _gh_mutate("create", create_args, task.id):
+                created += 1
+            else:
+                failed += 1
 
     action = "Would" if dry_run else "Done"
-    print(f"{action}: created={created}, updated={updated}, closed={closed}")
+    summary = f"{action}: created={created}, updated={updated}, closed={closed}"
+    if failed:
+        summary += f", failed={failed}"
+    print(summary)
+
+
+def _gh_mutate(verb: str, args: list[str], task_id: str) -> bool:
+    """Run `gh issue <verb> <args>`; on failure print the error and return False."""
+    result = _gh_run(["issue", verb, *args])
+    if result.returncode != 0:
+        stderr = (result.stderr or "").strip()
+        print(f"Error: gh issue {verb} failed for {task_id}: {stderr}")
+        return False
+    return True
 
 
 def _status_from_issue(issue: dict) -> str:

@@ -62,6 +62,16 @@ Design for [REQ-001].
 Design for [REQ-002].
 """
 
+H4_DESIGN_MD = """\
+### DESIGN-001: a
+
+[REQ-001]
+
+#### DESIGN-002: b
+
+[REQ-002] [REQ-999]
+"""
+
 
 class TestBuildReport:
     def test_query_does_not_create_absent_state_db(self, tmp_path: Path):
@@ -123,6 +133,52 @@ class TestBuildReport:
         assert req1.status == "done"
         assert req1.cost_usd == 0.10
         assert req1.review == "passed"
+
+    def test_done_task_without_state_counts_as_done(self, tmp_path: Path):
+        """DFY-75: DONE in tasks.md and no executor state -> done, no metrics."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status == "done"
+        assert req1.cost_usd == 0.0
+        assert req1.duration_seconds == 0.0
+        assert req1.review == ""
+
+    def test_status_filter_done_includes_done_outside_executor(self, tmp_path: Path):
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+
+        report = build_report(config, status_filter="done")
+        assert [r.requirement for r in report.rows] == ["REQ-001"]
+
+    def test_done_outside_executor_with_todo_task_is_not_done(self, tmp_path: Path):
+        tasks_md = """\
+### TASK-001: Login endpoint
+🔴 P0 | ✅ DONE
+
+**Traces to:** [REQ-001]
+
+### TASK-002: Login form
+🟠 P1 | ⬜ TODO
+
+**Traces to:** [REQ-001]
+"""
+        config = _setup_project(tmp_path, tasks_md, REQUIREMENTS_MD)
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status != "done"
+        assert req1.status == "todo"
+
+    def test_failed_state_wins_over_done_in_tasks_md(self, tmp_path: Path):
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, DESIGN_MD)
+        with ExecutorState(config) as state:
+            state.record_attempt("TASK-001", False, 5.0, error="boom")
+            state.mark_failed("TASK-001")
+
+        report = build_report(config)
+        req1 = [r for r in report.rows if r.requirement == "REQ-001"][0]
+        assert req1.status == "failed"
 
     def test_empty_project(self, tmp_path: Path):
         config = _setup_project(tmp_path, "# No tasks\n")
@@ -191,6 +247,23 @@ class TestGapWarnings:
         report = build_report(config)
 
         # DESIGN-002 is defined in design.md but no task traces to it
+        assert "DESIGN-002" in report.unreferenced_designs
+        assert "DESIGN-001" not in report.unreferenced_designs
+
+    def test_h4_design_maps_to_its_own_requirement(self, tmp_path: Path):
+        """DFY-81: a `####` design heading starts a new design."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, H4_DESIGN_MD)
+        report = build_report(config)
+
+        req2 = [r for r in report.rows if r.requirement == "REQ-002"][0]
+        assert "DESIGN-002" in req2.designs
+        assert "DESIGN-001" not in req2.designs
+
+    def test_h4_design_listed_as_unreferenced(self, tmp_path: Path):
+        """DFY-81: a `####` design no task traces to is unreferenced."""
+        config = _setup_project(tmp_path, TASKS_MD, REQUIREMENTS_MD, H4_DESIGN_MD)
+        report = build_report(config)
+
         assert "DESIGN-002" in report.unreferenced_designs
         assert "DESIGN-001" not in report.unreferenced_designs
 
