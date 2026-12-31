@@ -281,3 +281,67 @@ class TestReset:
         assert exc.value.code == 2
         assert cfg.state_file.read_bytes() == before
         assert "lock" in capsys.readouterr().out
+
+
+class TestLogsLatest:
+    def _show(self, tmp_path, capsys, names: list[str]) -> str:
+        from spec_runner.cli_info import cmd_logs
+
+        cfg = _cfg(tmp_path)
+        cfg.logs_dir.mkdir()
+        for name in names:
+            (cfg.logs_dir / name).write_text(f"content of {name}\n")
+        cmd_logs(Namespace(task_id="task-001"), cfg)
+        return capsys.readouterr().out
+
+    def test_newer_implementation_log_beats_older_review_log(self, tmp_path, capsys):
+        out = self._show(
+            tmp_path,
+            capsys,
+            [
+                "TASK-001-review-20261229-100000.log",
+                "TASK-001-implementation-20261230-120000.log",
+            ],
+        )
+        assert "content of TASK-001-implementation-20261230-120000.log" in out
+        assert "review" not in out
+
+    def test_newer_log_without_call_name_beats_older_review_log(self, tmp_path, capsys):
+        out = self._show(
+            tmp_path,
+            capsys,
+            ["TASK-001-review-20261229-100000.log", "TASK-001-20261230-120000.log"],
+        )
+        assert "content of TASK-001-20261230-120000.log" in out
+        assert "review" not in out
+
+    def test_hyphenated_call_name_is_ordered_by_stamp(self, tmp_path, capsys):
+        out = self._show(
+            tmp_path,
+            capsys,
+            [
+                "TASK-001-review-fix-20261231-090000.log",
+                "TASK-001-zz-top-20261230-120000.log",
+            ],
+        )
+        assert "content of TASK-001-review-fix-20261231-090000.log" in out
+
+    def test_unstamped_log_is_older_than_stamped(self, tmp_path, capsys):
+        out = self._show(
+            tmp_path,
+            capsys,
+            ["TASK-001-zzz.log", "TASK-001-review-20261229-100000.log"],
+        )
+        assert "content of TASK-001-review-20261229-100000.log" in out
+        assert "zzz" not in out
+
+    def test_equal_stamps_fall_back_to_name_order(self, tmp_path, capsys):
+        out = self._show(
+            tmp_path,
+            capsys,
+            [
+                "TASK-001-review-20261230-120000.log",
+                "TASK-001-implementation-20261230-120000.log",
+            ],
+        )
+        assert "content of TASK-001-review-20261230-120000.log" in out

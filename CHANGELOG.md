@@ -58,6 +58,7 @@ is a **breaking change** and requires a major version bump plus an entry here.
 
 ### Fixed
 
+- **`logs` shows the latest log** (DFY-76): `spec-runner logs <TASK-ID>` now picks the log with the newest `YYYYMMDD-HHMMSS` stamp at the end of its name, with or without a call name, instead of the last name in text order, which let an older `review` log win over a newer `implementation` one; a name without a stamp counts as older than any stamped one.
 - **`task sync-to-gh` when `gh issue list` fails** (DFY-74): it now prints `Error: gh issue list failed: <stderr>` and makes no other `gh` call, instead of taking the failure for an empty list and creating a duplicate issue for every open task.
 - **`report` for a task done outside the executor** (DFY-75): a task that is `DONE` in `tasks.md` and has no executor state now counts as done in its requirement's status (and for `--status done`), as `status` shows it, instead of `todo`; cost, duration and review stay empty.
 - **`task check` with a wrong item index** (DFY-73): a non-integer index now prints `❌ Invalid index. Available: 0-N` instead of a traceback, and a task without checklist items prints `❌ <TASK-ID> has no checklist` instead of `Available: 0--1`; `tasks.md` is left unchanged.

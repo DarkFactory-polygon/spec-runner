@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -624,11 +625,25 @@ def cmd_costs(args: argparse.Namespace, config: ExecutorConfig) -> None:
         _print_pr_costs(pr_rows, task_cost=total_cost, planning=planning)
 
 
+_LOG_STAMP_RE = re.compile(r"-(\d{8}-\d{6})\.log$")
+
+
+def _log_sort_key(path: Path) -> tuple[bool, str, str]:
+    """Order logs by the ``YYYYMMDD-HHMMSS`` stamp ending their name.
+
+    A name without a stamp sorts before any stamped one; equal stamps fall
+    back to the file name in text order.
+    """
+    match = _LOG_STAMP_RE.search(path.name)
+    stamp = match.group(1) if match else ""
+    return (match is not None, stamp, path.name)
+
+
 def cmd_logs(args, config: ExecutorConfig):
     """Show task logs"""
 
     task_id = args.task_id.upper()
-    log_files = sorted(config.logs_dir.glob(f"{task_id}-*.log"))
+    log_files = sorted(config.logs_dir.glob(f"{task_id}-*.log"), key=_log_sort_key)
 
     if not log_files:
         logger.info("No logs found", task_id=task_id)
